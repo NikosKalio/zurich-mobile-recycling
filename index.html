@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mobile Recycling Center &mdash; Zurich 2026</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f0f4f0;
+      overflow: hidden;
+      height: 100vh;
+    }
+
+    /* ── Header ── */
+    #header {
+      background: linear-gradient(135deg, #00814a 0%, #00a85a 100%);
+      color: white;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+      z-index: 1001;
+      position: relative;
+      height: 56px;
+    }
+
+    #header h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+    #header .subtitle { font-size: 12px; opacity: 0.9; margin-top: 2px; }
+    #header .info-right { text-align: right; font-size: 11px; line-height: 1.5; }
+    #header .info-right .hours-label { font-weight: 600; font-size: 12px; }
+
+    #header .header-left { display: flex; align-items: center; gap: 10px; }
+
+    #info-btn {
+      width: 30px; height: 30px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.6); background: rgba(255,255,255,0.15);
+      color: white; font-size: 16px; font-weight: 700; font-style: italic;
+      font-family: Georgia, 'Times New Roman', serif;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s, border-color 0.15s;
+      flex-shrink: 0;
+    }
+    #info-btn:hover { background: rgba(255,255,255,0.3); border-color: white; }
+
+    /* ── Info modal ── */
+    #info-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+      z-index: 2000; display: flex; align-items: center; justify-content: center;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s;
+    }
+    #info-overlay.visible { opacity: 1; pointer-events: auto; }
+
+    #info-modal {
+      background: white; border-radius: 14px; max-width: 520px; width: 90%;
+      max-height: 85vh; overflow-y: auto;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.25);
+      transform: translateY(10px); transition: transform 0.2s;
+    }
+    #info-overlay.visible #info-modal { transform: translateY(0); }
+
+    .modal-header {
+      background: linear-gradient(135deg, #00814a 0%, #00a85a 100%);
+      color: white; padding: 20px 24px; border-radius: 14px 14px 0 0;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .modal-header h2 { font-size: 18px; font-weight: 700; }
+    .modal-close {
+      background: rgba(255,255,255,0.2); border: none; color: white;
+      width: 28px; height: 28px; border-radius: 50%; font-size: 18px;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s;
+    }
+    .modal-close:hover { background: rgba(255,255,255,0.4); }
+
+    .modal-body { padding: 24px; font-size: 14px; line-height: 1.7; color: #444; }
+    .modal-body h3 { font-size: 14px; font-weight: 700; color: #00814a; margin: 18px 0 6px; }
+    .modal-body h3:first-child { margin-top: 0; }
+    .modal-body p { margin-bottom: 10px; }
+    .modal-body ul { margin: 6px 0 12px 20px; }
+    .modal-body li { margin-bottom: 4px; }
+    .modal-body .hint { font-size: 12px; color: #999; margin-top: 16px; border-top: 1px solid #eee; padding-top: 14px; }
+
+    /* ── Main layout ── */
+    #app {
+      display: flex;
+      height: calc(100vh - 56px);
+    }
+
+    /* ── Sidebar ── */
+    #sidebar {
+      width: 360px;
+      min-width: 360px;
+      background: #fff;
+      border-right: 1px solid #e0e0e0;
+      display: flex;
+      flex-direction: column;
+      z-index: 1000;
+    }
+
+    #sidebar-header {
+      padding: 16px 18px 12px;
+      border-bottom: 1px solid #e8e8e8;
+      background: #fafafa;
+    }
+
+    #sidebar-header h2 {
+      font-size: 14px;
+      font-weight: 700;
+      color: #333;
+      margin-bottom: 10px;
+    }
+
+    #search-box {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    #search-box:focus { border-color: #00814a; }
+
+    #month-filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 10px;
+    }
+
+    .month-btn {
+      padding: 4px 9px;
+      font-size: 11px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      background: #fff;
+      cursor: pointer;
+      font-weight: 500;
+      color: #555;
+      transition: all 0.15s;
+    }
+
+    .month-btn:hover { border-color: #00814a; color: #00814a; }
+    .month-btn.active { background: #00814a; color: #fff; border-color: #00814a; }
+
+    #timeline-count {
+      padding: 8px 18px;
+      font-size: 11px;
+      color: #999;
+      background: #fafafa;
+      border-bottom: 1px solid #f0f0f0;
+    }
+
+    /* ── Timeline list ── */
+    #timeline {
+      flex: 1;
+      overflow-y: auto;
+      scroll-behavior: smooth;
+    }
+
+    .timeline-month-header {
+      position: sticky;
+      top: 0;
+      background: #f5f5f5;
+      padding: 8px 18px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #00814a;
+      border-bottom: 1px solid #e8e8e8;
+      z-index: 10;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .timeline-item {
+      display: flex;
+      align-items: flex-start;
+      padding: 10px 18px;
+      border-bottom: 1px solid #f2f2f2;
+      cursor: pointer;
+      transition: background 0.12s;
+      gap: 12px;
+    }
+
+    .timeline-item:hover { background: #f0faf4; }
+    .timeline-item.active { background: #e0f2e8; }
+    .timeline-item.past { opacity: 0.45; }
+
+    .timeline-dot-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding-top: 2px;
+      min-width: 18px;
+    }
+
+    .timeline-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 2px solid white;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+      flex-shrink: 0;
+    }
+
+    .timeline-dot.existing { background: #00814a; }
+    .timeline-dot.new { background: #ff9800; }
+
+    .timeline-line {
+      width: 2px;
+      flex: 1;
+      background: #e0e0e0;
+      min-height: 10px;
+    }
+
+    .timeline-content { flex: 1; min-width: 0; }
+
+    .timeline-date {
+      font-size: 12px;
+      font-weight: 700;
+      color: #333;
+    }
+
+    .timeline-weekday {
+      font-size: 11px;
+      color: #888;
+      font-weight: 400;
+      margin-left: 4px;
+    }
+
+    .timeline-name {
+      font-size: 13px;
+      color: #555;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .timeline-plz {
+      font-size: 10px;
+      color: #aaa;
+      margin-top: 1px;
+    }
+
+    .badge-new-sm {
+      display: inline-block;
+      background: #ff9800;
+      color: white;
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 3px;
+      margin-left: 6px;
+      vertical-align: middle;
+      letter-spacing: 0.3px;
+    }
+
+    .timeline-hours {
+      font-size: 10px;
+      color: #aaa;
+      margin-top: 2px;
+    }
+
+    /* ── Map area ── */
+    #map-area {
+      flex: 1;
+      position: relative;
+    }
+
+    #map { height: 100%; width: 100%; }
+
+    /* ── Detail panel ── */
+    #detail-panel {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 340px;
+      max-height: calc(100% - 24px);
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+      z-index: 1000;
+      overflow-y: auto;
+      transition: opacity 0.2s, transform 0.2s;
+      opacity: 0;
+      transform: translateX(10px);
+      pointer-events: none;
+    }
+
+    #detail-panel.visible {
+      opacity: 1;
+      transform: translateX(0);
+      pointer-events: auto;
+    }
+
+    .panel-close {
+      position: absolute;
+      top: 12px;
+      right: 14px;
+      background: rgba(255,255,255,0.25);
+      border: none;
+      color: white;
+      font-size: 18px;
+      cursor: pointer;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      transition: background 0.15s;
+    }
+
+    .panel-close:hover { background: rgba(255,255,255,0.4); }
+
+    .panel-header {
+      background: linear-gradient(135deg, #00814a 0%, #00a85a 100%);
+      color: white;
+      padding: 16px 18px;
+      border-radius: 12px 12px 0 0;
+      position: sticky;
+      top: 0;
+    }
+
+    .panel-header .location-name { font-size: 15px; font-weight: 700; line-height: 1.3; padding-right: 28px; }
+
+    .panel-header .location-meta {
+      font-size: 12px;
+      opacity: 0.9;
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-new {
+      background: #ff9800;
+      color: white;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      letter-spacing: 0.5px;
+    }
+
+    .panel-body { padding: 14px 18px 18px; }
+
+    .next-date-banner {
+      background: #e8f5e9;
+      border: 1px solid #a5d6a7;
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .next-date-banner .icon { font-size: 20px; }
+    .next-date-banner .label { font-size: 11px; color: #666; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; }
+    .next-date-banner .date { font-size: 14px; font-weight: 700; color: #00814a; }
+
+    .past-date-banner { background: #fff3e0; border-color: #ffcc80; }
+    .past-date-banner .date { color: #e65100; }
+
+    .schedule-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .schedule-table th { text-align: left; padding: 5px 6px; font-weight: 600; color: #555; border-bottom: 2px solid #e0e0e0; font-size: 10px; text-transform: uppercase; letter-spacing: 0.3px; }
+    .schedule-table td { padding: 6px; border-bottom: 1px solid #f0f0f0; }
+    .schedule-table tr:last-child td { border-bottom: none; }
+    .schedule-table .month-name { font-weight: 600; color: #333; }
+    .schedule-table .date-value { color: #00814a; font-weight: 500; }
+    .schedule-table .no-date { color: #ccc; font-style: italic; }
+    .schedule-table .current-month { background: #e8f5e9; }
+    .schedule-table .next-date-row { background: #c8e6c9; font-weight: 700; }
+    .schedule-table .past-row { opacity: 0.45; }
+
+    .panel-footer {
+      padding: 10px 18px;
+      border-top: 1px solid #eee;
+      font-size: 11px;
+      color: #888;
+      line-height: 1.5;
+    }
+
+    /* ── Legend ── */
+    #legend {
+      position: absolute;
+      bottom: 20px;
+      left: 12px;
+      background: white;
+      border-radius: 10px;
+      padding: 10px 14px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.12);
+      z-index: 1000;
+      font-size: 11px;
+    }
+
+    #legend h3 { font-size: 11px; margin-bottom: 6px; color: #333; font-weight: 700; }
+
+    .legend-item { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
+
+    .legend-dot {
+      width: 12px; height: 12px; border-radius: 50%;
+      border: 2px solid white; box-shadow: 0 1px 3px rgba(0,0,0,0.3); flex-shrink: 0;
+    }
+
+    .legend-dot.existing { background: #00814a; }
+    .legend-dot.new { background: #ff9800; }
+
+    /* ── Leaflet tooltip ── */
+    .leaflet-tooltip.location-tip {
+      background: rgba(0,0,0,0.8); color: white; border: none;
+      border-radius: 6px; padding: 6px 10px; font-size: 12px;
+      font-weight: 500; box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+    .leaflet-tooltip.location-tip::before { border-right-color: rgba(0,0,0,0.8); }
+
+    /* ── Custom markers ── */
+    .custom-marker {
+      border-radius: 50%; border: 3px solid white;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+      transition: transform 0.15s, box-shadow 0.15s;
+      cursor: pointer;
+    }
+    .custom-marker:hover { transform: scale(1.3); box-shadow: 0 3px 10px rgba(0,0,0,0.45); }
+    .custom-marker.existing { background: #00814a; }
+    .custom-marker.new { background: #ff9800; }
+
+    .custom-marker.highlighted {
+      transform: scale(1.6);
+      box-shadow: 0 0 0 4px rgba(0,129,74,0.35), 0 3px 12px rgba(0,0,0,0.4);
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 900px) {
+      #sidebar { width: 280px; min-width: 280px; }
+    }
+
+    @media (max-width: 700px) {
+      #app { flex-direction: column; }
+      #sidebar { width: 100%; min-width: unset; height: 45%; border-right: none; border-bottom: 1px solid #e0e0e0; }
+      #map-area { height: 55%; }
+      #detail-panel { display: none; }
+      #header h1 { font-size: 15px; }
+      #header .info-right { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="header">
+  <div class="header-left">
+    <button id="info-btn" title="About this map">i</button>
+    <div>
+      <h1>Mobile Recycling Center &mdash; Zurich 2026</h1>
+      <div class="subtitle">Bulky waste, metals, excavated materials &amp; electronics &mdash; 35 locations</div>
+    </div>
+  </div>
+  <div class="info-right">
+    <div class="hours-label">Drop-off hours</div>
+    <div>Mon&ndash;Fri: 3 &ndash; 7 PM</div>
+    <div>Sat: 10 AM &ndash; 2 PM</div>
+  </div>
+</div>
+
+<!-- Info modal -->
+<div id="info-overlay">
+  <div id="info-modal">
+    <div class="modal-header">
+      <h2>About this map</h2>
+      <button class="modal-close" id="modal-close-btn">&times;</button>
+    </div>
+    <div class="modal-body">
+      <h3>What is the Mobile Recycling Center?</h3>
+      <p>The <strong>Mobiler Recyclinghof</strong> is a free service by the City of Zurich (Entsorgung + Recycling) that brings recycling directly to your neighborhood. A truck visits 35 locations across the city on a rotating schedule throughout 2026.</p>
+
+      <h3>What can you drop off?</h3>
+      <ul>
+        <li><strong>Bulky waste</strong> (Sperrgut) &mdash; furniture, mattresses, etc.</li>
+        <li><strong>Metals</strong> &mdash; pots, pans, pipes, fittings</li>
+        <li><strong>Excavated materials</strong> (Grubengut) &mdash; soil, rubble</li>
+        <li><strong>Electronics</strong> &mdash; small appliances, cables, devices</li>
+      </ul>
+      <p>Max <strong>40 kg</strong> and <strong>2.5 m</strong> per item (sofas/upholstered furniture: max 2 m). No special waste, paper, cardboard, or glass.</p>
+
+      <h3>Swap corner (Tauschplatz)</h3>
+      <p>Each stop includes a swap area where you can leave or take usable items for free &mdash; giving things a second life instead of throwing them away.</p>
+
+      <h3>Drop-off hours</h3>
+      <ul>
+        <li><strong>Mon&ndash;Fri:</strong> 3:00 PM &ndash; 7:00 PM</li>
+        <li><strong>Saturday:</strong> 10:00 AM &ndash; 2:00 PM</li>
+      </ul>
+      <p>Come on foot, by bike, or public transport. Hand carts are available to borrow on-site.</p>
+
+      <h3>How to use this map</h3>
+      <ul>
+        <li>Browse the <strong>timeline</strong> on the left to see all upcoming events in order</li>
+        <li><strong>Click</strong> any event or map marker to zoom in and see the full schedule</li>
+        <li>Use the <strong>month filters</strong> or <strong>search box</strong> to narrow down locations</li>
+        <li><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#00814a;vertical-align:middle;"></span> Green = existing locations &nbsp; <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff9800;vertical-align:middle;"></span> Orange = new in 2026</li>
+      </ul>
+
+      <p class="hint">Data source: Stadt Z&uuml;rich, Entsorgung + Recycling. As of January 2026, the former Cargo-Tram and E-Tram have been merged into the new &ldquo;Mobiler Recyclinghof&rdquo; &mdash; now on wheels instead of rails.</p>
+    </div>
+  </div>
+</div>
+
+<div id="app">
+  <!-- ── Sidebar / Timeline ── -->
+  <div id="sidebar">
+    <div id="sidebar-header">
+      <h2>Event Timeline</h2>
+      <input type="text" id="search-box" placeholder="Search location..." />
+      <div id="month-filters"></div>
+    </div>
+    <div id="timeline-count"></div>
+    <div id="timeline"></div>
+  </div>
+
+  <!-- ── Map ── -->
+  <div id="map-area">
+    <div id="map"></div>
+
+    <div id="detail-panel">
+      <button class="panel-close" id="panel-close-btn">&times;</button>
+      <div class="panel-header">
+        <div class="location-name" id="panel-name"></div>
+        <div class="location-meta">
+          <span id="panel-plz"></span>
+          <span id="panel-badge"></span>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div id="panel-next-date"></div>
+        <table class="schedule-table">
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th>Date</th>
+              <th>Day</th>
+            </tr>
+          </thead>
+          <tbody id="panel-schedule"></tbody>
+        </table>
+      </div>
+      <div class="panel-footer" id="panel-footer"></div>
+    </div>
+
+    <div id="legend">
+      <h3>Legend</h3>
+      <div class="legend-item">
+        <div class="legend-dot existing"></div>
+        <span>Existing location</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot new"></div>
+        <span>New in 2026</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Info modal ──
+const infoOverlay = document.getElementById('info-overlay');
+document.getElementById('info-btn').addEventListener('click', () => infoOverlay.classList.add('visible'));
+document.getElementById('modal-close-btn').addEventListener('click', () => infoOverlay.classList.remove('visible'));
+infoOverlay.addEventListener('click', (e) => { if (e.target === infoOverlay) infoOverlay.classList.remove('visible'); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') infoOverlay.classList.remove('visible'); });
+
+// ── Constants ──
+const MONTHS_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DAYS_DE_TO_EN = { 'Mo':'Monday','Di':'Tuesday','Mi':'Wednesday','Do':'Thursday','Fr':'Friday','Sa':'Saturday','So':'Sunday' };
+const DAYS_DE_SHORT = { 'Mo':'Mon','Di':'Tue','Mi':'Wed','Do':'Thu','Fr':'Fri','Sa':'Sat','So':'Sun' };
+
+const TODAY = new Date(2026, 1, 10);
+
+// ── Location data ──
+const locations = [
+  { id:0, plz:"8001", name:"Bürkliplatz: Lochmannstrasse", subtitle:"Geiserbrunnen", isNew:false, lat:47.3660, lng:8.5410,
+    schedule:["Mi. 14.","Mi. 18.","Di. 24.","–","Mi. 6.","Mo. 15.","–","Mo. 24.","Mo. 28.","–","Mo. 2.","Mo. 7."] },
+  { id:1, plz:"8004", name:"Hardau/Letzigrund", subtitle:"Bullingerstrasse 58", isNew:true, lat:47.3768, lng:8.5050,
+    schedule:["Fr. 16.","–","Fr. 27.","–","–","Mi. 17.","–","–","–","Do. 1.","–","Do. 10."] },
+  { id:2, plz:"8004", name:"Hardbrücke", subtitle:"Gugolzstrasse (Hardplatz)", isNew:true, lat:47.3785, lng:8.5175,
+    schedule:["–","Fr. 20.","–","–","Fr. 8.","–","–","Do. 27.","–","–","Do. 5.","–"] },
+  { id:3, plz:"8004", name:"Stauffacher", subtitle:"St. Jakobstrasse 29", isNew:false, lat:47.3725, lng:8.5275,
+    schedule:["Di. 6.","Di. 10.","Di. 17.","Fr. 24.","–","Mo. 8.","–","Di. 18.","Di. 22.","Di. 27.","–","Di. 1."] },
+  { id:4, plz:"8005", name:"Hardbrücke: Neue Hard 10", subtitle:"", isNew:false, lat:47.3820, lng:8.5178,
+    schedule:["Mo. 19.","Mi. 25.","Mo. 30.","–","Mo. 11.","Fr. 19.","–","Fr. 28.","–","Fr. 2.","Fr. 6.","Fr. 11."] },
+  { id:5, plz:"8005", name:"Industriequartier", subtitle:"Louis-Favre-Platz", isNew:false, lat:47.3870, lng:8.5105,
+    schedule:["Do. 22.","Do. 26.","–","Do. 2.","Fr. 15.","Di. 23.","–","–","Mi. 2.","Mi. 7.","Mi. 11.","Mi. 16."] },
+  { id:6, plz:"8006", name:"Oberstrass: Rigiplatz", subtitle:"", isNew:false, lat:47.3925, lng:8.5440,
+    schedule:["Fr. 23.","Fr. 27.","–","Di. 7.","Mo. 18.","Mi. 24.","–","–","Do. 3.","Do. 8.","Do. 12.","–"] },
+  { id:7, plz:"8008", name:"Tiefenbrunnen", subtitle:"Tram stop Bhf. Tiefenbrunnen", isNew:false, lat:47.3505, lng:8.5600,
+    schedule:["Do. 29.","–","Do. 5.","Mo. 13.","Fr. 22.","Di. 30.","–","–","Mi. 9.","Mi. 14.","Mi. 18.","–"] },
+  { id:8, plz:"8008", name:"Weinegg: Burgwies", subtitle:"Tram stop (Tram Museum)", isNew:false, lat:47.3530, lng:8.5720,
+    schedule:["Di. 27.","–","Di. 3.","Do. 9.","Mi. 20.","Fr. 26.","–","–","Mo. 7.","Mo. 12.","Mo. 16.","–"] },
+  { id:9, plz:"8032", name:"Hottingen: Hottingerplatz", subtitle:"", isNew:false, lat:47.3680, lng:8.5580,
+    schedule:["Di. 20.","Di. 24.","Di. 31.","–","Di. 12.","Do. 18.","–","Mo. 31.","–","Mo. 5.","Mo. 9.","–"] },
+  { id:10, plz:"8037", name:"Wipkingen: Schule Waidhalde", subtitle:"", isNew:true, lat:47.3955, lng:8.5260,
+    schedule:["–","–","–","–","–","Sa. 6.","Sa. 11.","–","Sa. 19.","Sa. 24.","Sa. 28.","–"] },
+  { id:11, plz:"8038", name:"Wollishofen", subtitle:"Wollishoferplatz (Tramdepot)", isNew:false, lat:47.3400, lng:8.5320,
+    schedule:["–","Mi. 4.","Mi. 11.","Fr. 17.","Fr. 29.","–","Di. 7.","–","–","–","–","–"] },
+  { id:12, plz:"8038", name:"Wollishofen: Schule Hans Asper", subtitle:"", isNew:true, lat:47.3370, lng:8.5310,
+    schedule:["–","–","–","–","–","–","–","Sa. 5.","Sa. 10.","Sa. 14.","Sa. 19.","–"] },
+  { id:13, plz:"8041", name:"Leimbach", subtitle:"Wegackerstrasse 42 (Church)", isNew:true, lat:47.3260, lng:8.5230,
+    schedule:["–","–","–","–","–","–","–","–","–","Mo. 26.","–","–"] },
+  { id:14, plz:"8041", name:"Manegg: Spinnereiplatz 1", subtitle:"", isNew:false, lat:47.3350, lng:8.5270,
+    schedule:["Mo. 5.","Mo. 9.","Mo. 16.","Do. 23.","–","Fr. 5.","–","Mo. 17.","Mo. 21.","–","Mo. 30.","–"] },
+  { id:15, plz:"8045", name:"Albisgütli", subtitle:"Tram stop Strassenverkehrsamt", isNew:false, lat:47.3510, lng:8.5080,
+    schedule:["Mo. 26.","–","Mo. 2.","Mi. 8.","Di. 19.","Do. 25.","–","–","Fr. 4.","Fr. 9.","Fr. 13.","Fr. 18."] },
+  { id:16, plz:"8045", name:"Saalsporthalle", subtitle:"Giesshübelstrasse 41", isNew:false, lat:47.3600, lng:8.5250,
+    schedule:["Mi. 21.","Mo. 23.","–","Mi. 1.","Mi. 13.","Mo. 22.","–","–","Di. 1.","Di. 6.","Di. 10.","Di. 15."] },
+  { id:17, plz:"8046", name:"Affoltern: Schulhaus Ruggächer", subtitle:"", isNew:true, lat:47.4215, lng:8.5180,
+    schedule:["–","Sa. 14.","–","–","Sa. 2.","–","–","Sa. 22.","–","Sa. 31.","–","–"] },
+  { id:18, plz:"8046", name:"Seebach: Schule Hürstholz", subtitle:"", isNew:true, lat:47.4230, lng:8.5420,
+    schedule:["Sa. 10.","–","Sa. 21.","–","–","Sa. 13.","–","–","Sa. 26.","–","–","Sa. 5."] },
+  { id:19, plz:"8047", name:"Albisrieden: Gutstrasse 197", subtitle:"Stadtgärtnerei", isNew:false, lat:47.3720, lng:8.4870,
+    schedule:["Do. 15.","Do. 19.","Do. 26.","–","Do. 7.","Di. 16.","–","Mi. 26.","Mi. 30.","–","Mi. 4.","Mi. 9."] },
+  { id:20, plz:"8047", name:"Albisrieden: Tram terminus Line 3", subtitle:"", isNew:false, lat:47.3750, lng:8.4830,
+    schedule:["Mi. 28.","–","Mi. 4.","Fr. 10.","Do. 21.","Mo. 29.","–","–","Di. 8.","Di. 13.","–","–"] },
+  { id:21, plz:"8047", name:"Albisrieden: Triemlistrasse 16", subtitle:"", isNew:true, lat:47.3690, lng:8.4950,
+    schedule:["–","–","–","–","–","–","–","–","–","–","Di. 17.","–"] },
+  { id:22, plz:"8048", name:"Altstetten: Dachslernstrasse 10", subtitle:"", isNew:false, lat:47.3870, lng:8.4860,
+    schedule:["Mi. 7.","Mi. 11.","Mi. 18.","Di. 28.","–","Di. 9.","–","Mi. 19.","Mi. 23.","Mi. 28.","–","Mi. 2."] },
+  { id:23, plz:"8049", name:"Höngg: Schule Lachenzelg", subtitle:"", isNew:true, lat:47.4050, lng:8.4970,
+    schedule:["–","–","–","–","–","Sa. 20.","–","Sa. 29.","–","Sa. 3.","Sa. 7.","Sa. 12."] },
+  { id:24, plz:"8049", name:"Höngg: Tramschleife Wartau", subtitle:"", isNew:false, lat:47.4010, lng:8.4850,
+    schedule:["–","Mo. 2.","Mo. 9.","Mi. 15.","Mi. 27.","–","Do. 2.","–","Fr. 11.","Fr. 16.","Fr. 20.","–"] },
+  { id:25, plz:"8050", name:"Oerlikon: Marktplatz", subtitle:"", isNew:false, lat:47.4095, lng:8.5445,
+    schedule:["Di. 13.","Di. 17.","Mi. 25.","–","Di. 5.","Fr. 12.","–","Di. 25.","Di. 29.","–","Di. 3.","Di. 8."] },
+  { id:26, plz:"8050", name:"Saatlen: Herbstweg 120", subtitle:"Church", isNew:true, lat:47.4150, lng:8.5630,
+    schedule:["–","–","–","Mo. 27.","–","Mo. 1.","Mo. 6.","Mo. 10.","Mo. 28.","–","Mo. 2.","Mo. 14."] },
+  { id:27, plz:"8051", name:"Hirzenbach: Tram terminus Line 9", subtitle:"", isNew:false, lat:47.4090, lng:8.5790,
+    schedule:["–","Do. 5.","Do. 12.","Mo. 20.","–","Di. 2.","Mi. 8.","–","Di. 15.","Di. 20.","–","–"] },
+  { id:28, plz:"8051", name:"Hirzenbach: Helen-Keller-Str. 18", subtitle:"Heerenschürli", isNew:true, lat:47.4050, lng:8.5830,
+    schedule:["–","–","–","–","–","–","–","–","–","–","Di. 24.","–"] },
+  { id:29, plz:"8051", name:"Schwamendingen", subtitle:"Schwamendingerplatz", isNew:false, lat:47.4040, lng:8.5680,
+    schedule:["Do. 8.","Do. 12.","Do. 19.","Mi. 29.","–","Mi. 10.","–","Do. 20.","Do. 24.","Do. 29.","–","Do. 3."] },
+  { id:30, plz:"8052", name:"Seebach: Tram stop Seebach", subtitle:"", isNew:false, lat:47.4210, lng:8.5500,
+    schedule:["Fr. 30.","–","Fr. 6.","Di. 14.","Di. 26.","–","Mi. 1.","–","Do. 10.","Do. 15.","Do. 19.","–"] },
+  { id:31, plz:"8053", name:"Witikon: Berghaldenstrasse 4", subtitle:"", isNew:false, lat:47.3630, lng:8.5870,
+    schedule:["Fr. 9.","Fr. 13.","Fr. 20.","Do. 30.","–","Do. 11.","–","Fr. 21.","Fr. 25.","Fr. 30.","–","Fr. 4."] },
+  { id:32, plz:"8055", name:"Triemli: Schule Küngenmatt", subtitle:"", isNew:true, lat:47.3690, lng:8.4920,
+    schedule:["–","–","–","Sa. 25.","Sa. 30.","–","Sa. 4.","–","Sa. 12.","Sa. 17.","Sa. 21.","–"] },
+  { id:33, plz:"8057", name:"Unterstrass: Tramdepot Irchel", subtitle:"", isNew:false, lat:47.3960, lng:8.5380,
+    schedule:["–","Fr. 6.","Fr. 13.","Di. 21.","–","Mi. 3.","Do. 9.","–","Mi. 16.","Mi. 21.","Mi. 25.","–"] },
+  { id:34, plz:"8064", name:"Hardturm", subtitle:"Tram stop Hardturm", isNew:false, lat:47.3920, lng:8.5070,
+    schedule:["–","Di. 3.","Di. 10.","Do. 16.","Do. 28.","–","Fr. 3.","–","Mo. 14.","Mo. 19.","Mo. 23.","–"] }
+];
+
+// ── Parsing helpers ──
+function parseEntry(entry) {
+  if (!entry || entry === "–") return null;
+  const match = entry.match(/^([A-Za-z]{2})\.\s*(\d{1,2})\.$/);
+  if (!match) return null;
+  return { dayAbbr: match[1], dayEN: DAYS_DE_TO_EN[match[1]] || match[1], dayShort: DAYS_DE_SHORT[match[1]] || match[1], dayNum: parseInt(match[2]) };
+}
+
+function getDate(monthIdx, entry) {
+  const p = parseEntry(entry);
+  if (!p) return null;
+  return new Date(2026, monthIdx, p.dayNum);
+}
+
+function getNextDate(loc) {
+  for (let m = 0; m < 12; m++) {
+    const d = getDate(m, loc.schedule[m]);
+    if (d && d >= TODAY) return { date: d, monthIdx: m, parsed: parseEntry(loc.schedule[m]) };
+  }
+  return null;
+}
+
+function formatDateEN(date) {
+  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  return `${days[date.getDay()]}, ${MONTHS_EN[date.getMonth()]} ${date.getDate()}, 2026`;
+}
+
+function formatDateShort(date) {
+  return `${MONTHS_SHORT[date.getMonth()]} ${date.getDate()}`;
+}
+
+function countDates(loc) {
+  return loc.schedule.filter(s => s !== "–").length;
+}
+
+function getHoursText(entry) {
+  const p = parseEntry(entry);
+  if (!p) return '';
+  return p.dayAbbr === 'Sa' ? 'Sat 10 AM – 2 PM' : 'Mon–Fri 3 – 7 PM';
+}
+
+// ── Build flat timeline events ──
+function buildTimeline() {
+  const events = [];
+  locations.forEach(loc => {
+    for (let m = 0; m < 12; m++) {
+      const p = parseEntry(loc.schedule[m]);
+      if (!p) continue;
+      const d = new Date(2026, m, p.dayNum);
+      events.push({ date: d, monthIdx: m, parsed: p, loc, isPast: d < TODAY });
+    }
+  });
+  events.sort((a, b) => a.date - b.date);
+  return events;
+}
+
+const allEvents = buildTimeline();
+
+// ── Initialize map ──
+const map = L.map('map', { zoomControl: true, scrollWheelZoom: true }).setView([47.3769, 8.5417], 13);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
+  subdomains: 'abcd', maxZoom: 19
+}).addTo(map);
+
+// ── Markers ──
+const markerMap = {}; // loc.id -> { marker, element }
+
+locations.forEach(loc => {
+  const size = loc.isNew ? 14 : 16;
+  const icon = L.divIcon({
+    className: '',
+    html: `<div class="custom-marker ${loc.isNew ? 'new' : 'existing'}" data-loc-id="${loc.id}" style="width:${size}px;height:${size}px;"></div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2]
+  });
+
+  const marker = L.marker([loc.lat, loc.lng], { icon });
+
+  const next = getNextDate(loc);
+  let tipContent = `<strong>${loc.name}</strong>`;
+  if (next) tipContent += `<br><span style="font-size:11px;opacity:0.85;">Next: ${next.parsed.dayShort}, ${MONTHS_SHORT[next.monthIdx]} ${next.parsed.dayNum}</span>`;
+  marker.bindTooltip(tipContent, { className: 'location-tip', direction: 'top', offset: [0, -10] });
+
+  marker.on('mouseover', () => { if (!panelPinned) showPanel(loc); });
+  marker.on('mouseout', () => { if (!panelPinned) hidePanel(); });
+  marker.on('click', () => { activateLocation(loc.id); });
+
+  marker.addTo(map);
+  markerMap[loc.id] = marker;
+});
+
+const group = L.featureGroup(Object.values(markerMap));
+map.fitBounds(group.getBounds().pad(0.08));
+
+// ── Detail panel ──
+const panel = document.getElementById('detail-panel');
+const panelName = document.getElementById('panel-name');
+const panelPlz = document.getElementById('panel-plz');
+const panelBadge = document.getElementById('panel-badge');
+const panelNextDate = document.getElementById('panel-next-date');
+const panelSchedule = document.getElementById('panel-schedule');
+const panelFooter = document.getElementById('panel-footer');
+
+let panelPinned = false;
+let activeLocId = null;
+
+document.getElementById('panel-close-btn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  panelPinned = false;
+  hidePanel();
+  clearHighlights();
+});
+
+function showPanel(loc) {
+  const next = getNextDate(loc);
+  const total = countDates(loc);
+
+  panelName.textContent = loc.name + (loc.subtitle ? ` \u2014 ${loc.subtitle}` : '');
+  panelPlz.textContent = `PLZ ${loc.plz}`;
+  panelBadge.innerHTML = loc.isNew ? '<span class="badge-new">NEW 2026</span>' : '';
+
+  if (next) {
+    panelNextDate.innerHTML = `
+      <div class="next-date-banner">
+        <div class="icon">&#9989;</div>
+        <div>
+          <div class="label">Next scheduled date</div>
+          <div class="date">${formatDateEN(next.date)}</div>
+        </div>
+      </div>`;
+  } else {
+    panelNextDate.innerHTML = `
+      <div class="next-date-banner past-date-banner">
+        <div class="icon">&#128683;</div>
+        <div>
+          <div class="label">No more dates</div>
+          <div class="date">All 2026 dates have passed</div>
+        </div>
+      </div>`;
+  }
+
+  let html = '';
+  const currentMonth = TODAY.getMonth();
+  for (let m = 0; m < 12; m++) {
+    const parsed = parseEntry(loc.schedule[m]);
+    const d = getDate(m, loc.schedule[m]);
+    const isNext = next && next.monthIdx === m;
+    const isPast = d && d < TODAY;
+
+    let rowClass = '';
+    if (isNext) rowClass = 'next-date-row';
+    else if (m === currentMonth) rowClass = 'current-month';
+    else if (isPast) rowClass = 'past-row';
+
+    html += `<tr class="${rowClass}"><td class="month-name">${MONTHS_EN[m]}</td>`;
+    if (parsed) {
+      html += `<td class="date-value">${parsed.dayNum}</td><td class="date-value">${parsed.dayEN}</td>`;
+    } else {
+      html += `<td class="no-date">&mdash;</td><td class="no-date"></td>`;
+    }
+    html += '</tr>';
+  }
+  panelSchedule.innerHTML = html;
+
+  const hasSat = loc.schedule.some(s => { const p = parseEntry(s); return p && p.dayAbbr === 'Sa'; });
+  panelFooter.innerHTML = `${total} dates in 2026 &bull; ${hasSat ? 'Sat 10 AM – 2 PM' : 'Mon–Fri 3 – 7 PM'} &bull; Max 40 kg / 2.5 m per item`;
+
+  panel.classList.add('visible');
+}
+
+function hidePanel() {
+  panel.classList.remove('visible');
+}
+
+// ── Highlight marker ──
+function highlightMarker(locId) {
+  clearHighlights();
+  const marker = markerMap[locId];
+  if (!marker) return;
+  const el = marker.getElement();
+  if (el) {
+    const dot = el.querySelector('.custom-marker');
+    if (dot) dot.classList.add('highlighted');
+  }
+}
+
+function clearHighlights() {
+  document.querySelectorAll('.custom-marker.highlighted').forEach(el => el.classList.remove('highlighted'));
+}
+
+// ── Activate location (from sidebar or map click) ──
+function activateLocation(locId) {
+  const loc = locations.find(l => l.id === locId);
+  if (!loc) return;
+
+  activeLocId = locId;
+  panelPinned = true;
+  showPanel(loc);
+  highlightMarker(locId);
+  map.flyTo([loc.lat, loc.lng], 15, { duration: 0.6 });
+
+  // Highlight sidebar item
+  document.querySelectorAll('.timeline-item.active').forEach(el => el.classList.remove('active'));
+  // Highlight first matching item
+  const items = document.querySelectorAll(`.timeline-item[data-loc-id="${locId}"]`);
+  if (items.length > 0) items[0].classList.add('active');
+}
+
+// ── Map click to deselect ──
+map.on('click', () => {
+  panelPinned = false;
+  hidePanel();
+  clearHighlights();
+  activeLocId = null;
+  document.querySelectorAll('.timeline-item.active').forEach(el => el.classList.remove('active'));
+});
+
+// ── Sidebar: month filter buttons ──
+const monthFiltersEl = document.getElementById('month-filters');
+let activeMonth = null;
+
+// "All" button
+const allBtn = document.createElement('button');
+allBtn.className = 'month-btn active';
+allBtn.textContent = 'All';
+allBtn.addEventListener('click', () => { activeMonth = null; renderTimeline(); });
+monthFiltersEl.appendChild(allBtn);
+
+MONTHS_SHORT.forEach((m, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'month-btn';
+  btn.textContent = m;
+  btn.addEventListener('click', () => { activeMonth = i; renderTimeline(); });
+  monthFiltersEl.appendChild(btn);
+});
+
+// ── Sidebar: search ──
+const searchBox = document.getElementById('search-box');
+searchBox.addEventListener('input', () => renderTimeline());
+
+// ── Render timeline ──
+function renderTimeline() {
+  const query = searchBox.value.toLowerCase().trim();
+  const timelineEl = document.getElementById('timeline');
+  const countEl = document.getElementById('timeline-count');
+
+  // Update month button styles
+  document.querySelectorAll('.month-btn').forEach((btn, i) => {
+    if (i === 0) btn.classList.toggle('active', activeMonth === null);
+    else btn.classList.toggle('active', activeMonth === i - 1);
+  });
+
+  // Filter events
+  let filtered = allEvents;
+  if (activeMonth !== null) {
+    filtered = filtered.filter(e => e.monthIdx === activeMonth);
+  }
+  if (query) {
+    filtered = filtered.filter(e =>
+      e.loc.name.toLowerCase().includes(query) ||
+      e.loc.subtitle.toLowerCase().includes(query) ||
+      e.loc.plz.includes(query)
+    );
+  }
+
+  countEl.textContent = `${filtered.length} events${activeMonth !== null ? ' in ' + MONTHS_EN[activeMonth] : ''} ${query ? '(filtered)' : ''}`;
+
+  // Group by month
+  let html = '';
+  let currentMonth = -1;
+
+  filtered.forEach((evt, idx) => {
+    if (evt.monthIdx !== currentMonth) {
+      currentMonth = evt.monthIdx;
+      html += `<div class="timeline-month-header">${MONTHS_EN[currentMonth]} 2026</div>`;
+    }
+
+    const isActive = activeLocId === evt.loc.id;
+    const pastClass = evt.isPast ? ' past' : '';
+    const activeClass = isActive ? ' active' : '';
+    const hours = getHoursText(evt.loc.schedule[evt.monthIdx]);
+
+    html += `
+      <div class="timeline-item${pastClass}${activeClass}" data-loc-id="${evt.loc.id}" data-event-idx="${idx}">
+        <div class="timeline-dot-col">
+          <div class="timeline-dot ${evt.loc.isNew ? 'new' : 'existing'}"></div>
+          <div class="timeline-line"></div>
+        </div>
+        <div class="timeline-content">
+          <div class="timeline-date">
+            ${MONTHS_SHORT[evt.monthIdx]} ${evt.parsed.dayNum}
+            <span class="timeline-weekday">${evt.parsed.dayEN}</span>
+          </div>
+          <div class="timeline-name">
+            ${evt.loc.name}${evt.loc.subtitle ? ' — ' + evt.loc.subtitle : ''}${evt.loc.isNew ? '<span class="badge-new-sm">NEW</span>' : ''}
+          </div>
+          <div class="timeline-plz">PLZ ${evt.loc.plz}${hours ? ' &bull; ' + hours : ''}</div>
+        </div>
+      </div>`;
+  });
+
+  if (filtered.length === 0) {
+    html = '<div style="padding:40px 20px;text-align:center;color:#aaa;font-size:13px;">No events found</div>';
+  }
+
+  timelineEl.innerHTML = html;
+
+  // Attach click handlers
+  timelineEl.querySelectorAll('.timeline-item').forEach(item => {
+    item.addEventListener('click', () => {
+      const locId = parseInt(item.getAttribute('data-loc-id'));
+      activateLocation(locId);
+      // Highlight this specific item
+      document.querySelectorAll('.timeline-item.active').forEach(el => el.classList.remove('active'));
+      item.classList.add('active');
+    });
+  });
+
+  // Auto-scroll to first non-past event
+  if (!query && activeMonth === null) {
+    const firstFuture = timelineEl.querySelector('.timeline-item:not(.past)');
+    if (firstFuture) {
+      setTimeout(() => firstFuture.scrollIntoView({ block: 'center', behavior: 'smooth' }), 100);
+    }
+  }
+}
+
+// Initial render
+renderTimeline();
+</script>
+
+</body>
+</html>
